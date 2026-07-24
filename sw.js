@@ -1,4 +1,4 @@
-const CACHE_NAME = "vela-v1";
+const CACHE_NAME = "zephyx-v1";
 const ASSETS = [
   "./",
   "./index.html",

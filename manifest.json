@@ -1,6 +1,6 @@
 {
-  "name": "Vela - Assistant IA gratuit",
-  "short_name": "Vela",
+  "name": "Zephyx - Assistant IA gratuit",
+  "short_name": "Zephyx",
   "description": "Assistant IA gratuit, ouvert à tous, installable partout.",
   "start_url": "./index.html",
   "scope": "./",

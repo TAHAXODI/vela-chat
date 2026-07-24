@@ -10,12 +10,42 @@
 import { getStore } from "@netlify/blobs";
 
 const DAILY_LIMIT = 30; // messages max par visiteur par jour
-const DEFAULT_MODEL = "llama-3.3-70b-versatile";
+const DEFAULT_MODEL = "openai/gpt-oss-120b";
+const VISION_MODEL = "qwen/qwen3.6-27b"; // seul modèle Groq à comprendre les images
 const ALLOWED_MODELS = new Set([
-  "llama-3.3-70b-versatile",
-  "llama-3.1-8b-instant",
-  "gemma2-9b-it",
+  "openai/gpt-oss-120b",
+  "openai/gpt-oss-20b",
+  "qwen/qwen3.6-27b",
 ]);
+
+function hasImage(messages) {
+  return messages.some(
+    (m) => Array.isArray(m.content) && m.content.some((p) => p && p.type === "image_url")
+  );
+}
+
+function sanitizeContent(content) {
+  // texte simple
+  if (typeof content === "string") return content.slice(0, 8000);
+
+  // contenu multimodal : [{type:"text",...}, {type:"image_url",...}]
+  if (Array.isArray(content)) {
+    return content
+      .filter((p) => p && (p.type === "text" || p.type === "image_url"))
+      .map((p) => {
+        if (p.type === "text") return { type: "text", text: String(p.text || "").slice(0, 8000) };
+        if (p.type === "image_url") {
+          const url = p.image_url && p.image_url.url;
+          if (typeof url === "string" && url.startsWith("data:image/")) {
+            return { type: "image_url", image_url: { url } };
+          }
+        }
+        return null;
+      })
+      .filter(Boolean);
+  }
+  return "";
+}
 
 export default async (req, context) => {
   if (req.method !== "POST") {
@@ -60,7 +90,8 @@ export default async (req, context) => {
   }
 
   const messages = Array.isArray(payload.messages) ? payload.messages : [];
-  const model = ALLOWED_MODELS.has(payload.model) ? payload.model : DEFAULT_MODEL;
+  let model = ALLOWED_MODELS.has(payload.model) ? payload.model : DEFAULT_MODEL;
+  if (hasImage(messages)) model = VISION_MODEL; // seul ce modèle sait "voir"
 
   const apiKey = Netlify.env.get("GROQ_API_KEY");
   if (!apiKey) {
@@ -85,9 +116,9 @@ export default async (req, context) => {
           {
             role: "system",
             content:
-              "Tu es Vela, un assistant IA utile, direct et concis. Réponds en français sauf si on te parle dans une autre langue.",
+              "Tu es Zephyx, un assistant IA utile, direct et concis. Réponds en français sauf si on te parle dans une autre langue.",
           },
-          ...messages.map((m) => ({ role: m.role, content: String(m.content || "").slice(0, 8000) })),
+          ...messages.map((m) => ({ role: m.role, content: sanitizeContent(m.content) })),
         ],
         stream: true,
       }),
