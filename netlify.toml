@@ -1,0 +1,8 @@
+[[edge_functions]]
+  path = "/api/chat"
+  function = "chat"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "SAMEORIGIN"
