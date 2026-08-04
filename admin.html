@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Zephyx — Admin</title>
+<meta name="robots" content="noindex, nofollow" />
+<style>
+  :root { --bg:#0b0b14; --card:#141721; --border:#242938; --text:#eceaf5; --dim:#8b899e; --accent:#7c5cff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:-apple-system,Segoe UI,Inter,sans-serif; display:flex; align-items:center; justify-content:center; min-height:100vh; padding:20px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:28px; width:100%; max-width:400px; }
+  h1 { font-size:18px; margin:0 0 4px 0; }
+  p.sub { color:var(--dim); font-size:13px; margin:0 0 22px 0; }
+  label { display:block; font-size:12.5px; color:var(--dim); margin:14px 0 6px 0; }
+  input, select { width:100%; background:#0b0b14; border:1px solid var(--border); color:var(--text); padding:10px 12px; border-radius:10px; font-size:14px; }
+  button { width:100%; margin-top:20px; background:var(--accent); border:none; color:white; padding:12px; border-radius:12px; font-size:14px; font-weight:600; cursor:pointer; }
+  button:disabled { opacity:0.5; cursor:default; }
+  .result { margin-top:16px; padding:12px; border-radius:10px; font-size:13px; white-space:pre-wrap; }
+  .result.ok { background:rgba(61,220,132,0.1); border:1px solid rgba(61,220,132,0.3); color:#8ff0b8; }
+  .result.err { background:rgba(255,92,122,0.1); border:1px solid rgba(255,92,122,0.3); color:#ffb3c0; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>Débloquer un accès illimité</h1>
+    <p class="sub">À utiliser après avoir reçu et vérifié un paiement CashPlus.</p>
+
+    <label>Email Google du client</label>
+    <input type="email" id="email" placeholder="exemple@gmail.com" />
+
+    <label>Formule payée</label>
+    <select id="plan">
+      <option value="monthly">Mensuel — 10 DH (30 jours)</option>
+      <option value="yearly">Annuel — 100 DH (365 jours)</option>
+    </select>
+
+    <label>Mot de passe admin</label>
+    <input type="password" id="secret" placeholder="••••••••" />
+
+    <button id="submitBtn">Débloquer l'accès</button>
+    <div id="result"></div>
+
+    <hr style="border:none;border-top:1px solid var(--border);margin:24px 0;" />
+
+    <button id="statsBtn" style="background:transparent;border:1px solid var(--border);">Voir les statistiques</button>
+    <div id="statsResult"></div>
+  </div>
+
+  <script>
+    document.getElementById("statsBtn").addEventListener("click", async () => {
+      const secret = document.getElementById("secret").value;
+      const statsEl = document.getElementById("statsResult");
+      if (!secret) {
+        statsEl.className = "result err";
+        statsEl.textContent = "Remplis le mot de passe admin d'abord.";
+        return;
+      }
+      statsEl.className = "result";
+      statsEl.textContent = "Chargement...";
+      try {
+        const res = await fetch("/api/admin-stats", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ secret }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Erreur inconnue.");
+        const warn = data.messagesToday >= data.siteWarningThreshold ? " ⚠️ proche de la limite Groq !" : "";
+        statsEl.className = "result ok";
+        statsEl.textContent =
+          `📊 Messages envoyés aujourd'hui (tout le site) : ${data.messagesToday}${warn}\n` +
+          `👥 Abonnés illimités actifs : ${data.activeSubscribers}`;
+      } catch (err) {
+        statsEl.className = "result err";
+        statsEl.textContent = "❌ " + err.message;
+      }
+    });
+  </script>
+
+  <script>
+    document.getElementById("submitBtn").addEventListener("click", async () => {
+      const email = document.getElementById("email").value.trim();
+      const plan = document.getElementById("plan").value;
+      const secret = document.getElementById("secret").value;
+      const resultEl = document.getElementById("result");
+      const btn = document.getElementById("submitBtn");
+
+      if (!email || !secret) {
+        resultEl.className = "result err";
+        resultEl.textContent = "Remplis l'email et le mot de passe.";
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "Envoi...";
+      resultEl.className = "result";
+      resultEl.textContent = "";
+
+      try {
+        const res = await fetch("/api/admin-unlock", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, plan, secret }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Erreur inconnue.");
+        resultEl.className = "result ok";
+        const date = new Date(data.expiresAt).toLocaleDateString("fr-FR");
+        resultEl.textContent = `✅ ${data.email} débloqué jusqu'au ${date}.`;
+      } catch (err) {
+        resultEl.className = "result err";
+        resultEl.textContent = "❌ " + err.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Débloquer l'accès";
+      }
+    });
+  </script>
+</body>
+</html>

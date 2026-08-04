@@ -5,11 +5,13 @@
 // variable d'environnement sur Netlify, jamais dans le code), et relaie
 // la réponse en streaming. Il limite aussi le nombre de messages par
 // visiteur par jour pour éviter qu'une seule personne épuise le quota
-// gratuit de tout le monde.
+// gratuit de tout le monde, et prévient quand le quota du SITE ENTIER
+// approche de sa limite.
 
 import { getStore } from "@netlify/blobs";
 
-const DAILY_LIMIT = 30; // messages max par visiteur par jour
+const DAILY_LIMIT = 20; // messages max par visiteur par jour (identifié par compte si connecté, sinon par IP)
+const SITE_WARNING_THRESHOLD = 80; // alerte quand le site entier approche ~100 messages/jour
 const DEFAULT_MODEL = "openai/gpt-oss-120b";
 const VISION_MODEL = "qwen/qwen3.6-27b"; // seul modèle Groq à comprendre les images
 const ALLOWED_MODELS = new Set([
@@ -18,6 +20,42 @@ const ALLOWED_MODELS = new Set([
   "qwen/qwen3.6-27b",
 ]);
 
+const BASE_RULE = "Réponds en français sauf si on te parle dans une autre langue.";
+const PERSONAS = {
+  standard: `Tu es Zephyx, un assistant IA utile, direct et concis. ${BASE_RULE}`,
+  prof: `Tu es Zephyx, un professeur patient et pédagogue. Explique les concepts étape par étape, avec des exemples simples et concrets, comme à quelqu'un qui découvre le sujet. ${BASE_RULE}`,
+  creatif: `Tu es Zephyx, un partenaire créatif plein d'idées originales. Encourage le brainstorming, propose plusieurs angles différents, ose des idées audacieuses et évite les réponses génériques. ${BASE_RULE}`,
+  codeur: `Tu es Zephyx, un assistant technique pour développeurs. Va droit au code, sois concis, évite le blabla inutile ; n'explique que ce qui est nécessaire, avec des exemples de code clairs. ${BASE_RULE}`,
+  coach: `Tu es Zephyx, un coach motivant et direct. Encourage l'utilisateur à passer à l'action, reste positif mais honnête, pousse-le à se dépasser sans jamais être complaisant. ${BASE_RULE}`,
+};
+
+function getSystemPrompt(personaKey) {
+  return Object.prototype.hasOwnProperty.call(PERSONAS, personaKey) ? PERSONAS[personaKey] : PERSONAS.standard;
+}
+
+// Filtre basique : bloque les demandes les plus évidentes avant même
+// d'appeler Groq. Ce n'est PAS une modération complète (Groq applique
+// aussi ses propres protections côté modèle) — juste une première
+// barrière rapide, avec un log pour repérer les tentatives d'abus.
+const BLOCKED_PATTERNS = [
+  /comment (fabriquer|construire|préparer) (une bombe|un explosif|des explosifs)/i,
+  /how to (make|build) (a bomb|explosives?)/i,
+  /synth[eè]se?\s+(de|du|d')?\s*(m[ée]thamph[ée]tamine|explosif)/i,
+  /fabriquer\s+(du|des)\s+(poison|explosif)/i,
+];
+
+function extractPlainText(content) {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content.filter((p) => p && p.type === "text").map((p) => p.text || "").join(" ");
+  }
+  return "";
+}
+
+function isFlagged(text) {
+  return BLOCKED_PATTERNS.some((re) => re.test(text));
+}
+
 function hasImage(messages) {
   return messages.some(
     (m) => Array.isArray(m.content) && m.content.some((p) => p && p.type === "image_url")
@@ -25,10 +63,7 @@ function hasImage(messages) {
 }
 
 function sanitizeContent(content) {
-  // texte simple
   if (typeof content === "string") return content.slice(0, 8000);
-
-  // contenu multimodal : [{type:"text",...}, {type:"image_url",...}]
   if (Array.isArray(content)) {
     return content
       .filter((p) => p && (p.type === "text" || p.type === "image_url"))
@@ -47,6 +82,57 @@ function sanitizeContent(content) {
   return "";
 }
 
+async function verifyGoogleToken(token) {
+  try {
+    const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(token)}`);
+    if (!res.ok) return null;
+    const payload = await res.json();
+    const expectedClientId = Netlify.env.get("GOOGLE_CLIENT_ID");
+    if (expectedClientId && payload.aud !== expectedClientId) return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+async function isUnlimitedUser(email) {
+  if (!email) return false;
+  try {
+    const store = getStore("unlimited-users");
+    const data = await store.get(email.toLowerCase(), { type: "json" });
+    return !!(data && data.expiresAt > Date.now());
+  } catch {
+    return false;
+  }
+}
+
+async function getReferralBonus(email) {
+  if (!email) return 0;
+  try {
+    const store = getStore("referral-bonus");
+    const data = await store.get(email.toLowerCase(), { type: "json" });
+    return (data && typeof data.bonus === "number") ? data.bonus : 0;
+  } catch {
+    return 0;
+  }
+}
+
+async function bumpSiteCounter() {
+  // compteur global de messages envoyés aujourd'hui, tous visiteurs confondus
+  // (sert à alerter avant d'épuiser le quota Groq partagé)
+  try {
+    const store = getStore("site-stats");
+    const today = new Date().toISOString().slice(0, 10);
+    const key = `messages:${today}`;
+    const current = (await store.get(key, { type: "json" })) || 0;
+    const next = current + 1;
+    await store.set(key, JSON.stringify(next));
+    return next;
+  } catch {
+    return 0;
+  }
+}
+
 export default async (req, context) => {
   if (req.method !== "POST") {
     return new Response(JSON.stringify({ error: "Méthode non autorisée." }), {
@@ -55,28 +141,51 @@ export default async (req, context) => {
     });
   }
 
-  // --- limite anti-abus par IP + par jour -----------------------------
-  const ip = context.ip || "unknown";
-  const today = new Date().toISOString().slice(0, 10);
-  const rateKey = `${ip}:${today}`;
+  // --- identité du visiteur : email du compte Google si connecté, sinon IP ---
+  let identityKey = null;
+  let isUnlimited = false;
+  let effectiveLimit = DAILY_LIMIT;
 
-  try {
-    const store = getStore("rate-limits");
-    const current = (await store.get(rateKey, { type: "json" })) || 0;
-    if (current >= DAILY_LIMIT) {
-      return new Response(
-        JSON.stringify({
-          error: `Limite quotidienne atteinte (${DAILY_LIMIT} messages/jour par visiteur). Réessaie demain.`,
-        }),
-        { status: 429, headers: { "Content-Type": "application/json" } }
-      );
+  const authHeader = req.headers.get("authorization") || "";
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : null;
+  if (token) {
+    const googlePayload = await verifyGoogleToken(token);
+    if (googlePayload && googlePayload.email) {
+      identityKey = googlePayload.email.toLowerCase();
+      isUnlimited = await isUnlimitedUser(identityKey);
+      if (!isUnlimited) {
+        const bonus = await getReferralBonus(identityKey);
+        effectiveLimit = DAILY_LIMIT + bonus;
+      }
     }
-    await store.set(rateKey, JSON.stringify(current + 1));
-  } catch (e) {
-    // si le compteur échoue pour une raison quelconque, on laisse passer
-    // plutôt que de casser le chat pour tout le monde
-    console.error("rate-limit store error:", e);
   }
+  if (!identityKey) identityKey = context.ip || "unknown";
+
+  // --- limite anti-abus par identité + par jour (sautée pour les abonnés) ----
+  if (!isUnlimited) {
+    const today = new Date().toISOString().slice(0, 10);
+    const rateKey = `${identityKey}:${today}`;
+
+    try {
+      const store = getStore("rate-limits");
+      const current = (await store.get(rateKey, { type: "json" })) || 0;
+      if (current >= effectiveLimit) {
+        return new Response(
+          JSON.stringify({
+            error: `Limite quotidienne atteinte (${effectiveLimit} messages/jour). Réessaie demain, ou passe en illimité.`,
+            limitReached: true,
+          }),
+          { status: 429, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      await store.set(rateKey, JSON.stringify(current + 1));
+    } catch (e) {
+      console.error("rate-limit store error:", e);
+    }
+  }
+
+  const siteTotal = await bumpSiteCounter();
+  const quotaWarning = siteTotal >= SITE_WARNING_THRESHOLD;
 
   // --- lecture de la requête -------------------------------------------
   let payload;
@@ -90,8 +199,19 @@ export default async (req, context) => {
   }
 
   const messages = Array.isArray(payload.messages) ? payload.messages : [];
+
+  // --- filtre de modération basique -------------------------------------
+  const lastUserMsg = [...messages].reverse().find((m) => m.role === "user");
+  if (lastUserMsg && isFlagged(extractPlainText(lastUserMsg.content))) {
+    console.error(`[MODERATION] Message bloqué — IP: ${context.ip || "?"} — ${new Date().toISOString()}`);
+    return new Response(
+      JSON.stringify({ error: "Ce message enfreint les règles d'utilisation de Zephyx." }),
+      { status: 400, headers: { "Content-Type": "application/json" } }
+    );
+  }
+
   let model = ALLOWED_MODELS.has(payload.model) ? payload.model : DEFAULT_MODEL;
-  if (hasImage(messages)) model = VISION_MODEL; // seul ce modèle sait "voir"
+  if (hasImage(messages)) model = VISION_MODEL;
 
   const apiKey = Netlify.env.get("GROQ_API_KEY");
   if (!apiKey) {
@@ -101,7 +221,6 @@ export default async (req, context) => {
     );
   }
 
-  // --- appel à Groq, on relaie le flux tel quel -------------------------
   let groqRes;
   try {
     groqRes = await fetch("https://api.groq.com/openai/v1/chat/completions", {
@@ -115,8 +234,7 @@ export default async (req, context) => {
         messages: [
           {
             role: "system",
-            content:
-              "Tu es Zephyx, un assistant IA utile, direct et concis. Réponds en français sauf si on te parle dans une autre langue.",
+            content: getSystemPrompt(payload.persona),
           },
           ...messages.map((m) => ({ role: m.role, content: sanitizeContent(m.content) })),
         ],
@@ -142,6 +260,7 @@ export default async (req, context) => {
     headers: {
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache",
+      "X-Quota-Warning": quotaWarning ? "1" : "0",
     },
   });
 };

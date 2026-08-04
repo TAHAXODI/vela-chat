@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Zephyx — Statistiques</title>
+<meta name="robots" content="noindex, nofollow" />
+<style>
+  :root { --bg:#0b0b14; --card:#141721; --border:#242938; --text:#eceaf5; --dim:#8b899e; --accent:#7c5cff; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:-apple-system,Segoe UI,Inter,sans-serif; display:flex; align-items:center; justify-content:center; min-height:100vh; padding:20px; }
+  .card { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:28px; width:100%; max-width:420px; }
+  h1 { font-size:18px; margin:0 0 22px 0; }
+  label { display:block; font-size:12.5px; color:var(--dim); margin:0 0 6px 0; }
+  input { width:100%; background:#0b0b14; border:1px solid var(--border); color:var(--text); padding:10px 12px; border-radius:10px; font-size:14px; }
+  button { width:100%; margin-top:16px; background:var(--accent); border:none; color:white; padding:12px; border-radius:12px; font-size:14px; font-weight:600; cursor:pointer; }
+  button:disabled { opacity:0.5; cursor:default; }
+  .stats { margin-top:20px; display:none; }
+  .stat-row { display:flex; justify-content:space-between; padding:12px 0; border-bottom:1px solid var(--border); font-size:14px; }
+  .stat-row:last-child { border-bottom:none; }
+  .stat-value { font-weight:600; }
+  .warn { color:#ffb3c0; }
+  .result { margin-top:16px; padding:12px; border-radius:10px; font-size:13px; }
+  .result.err { background:rgba(255,92,122,0.1); border:1px solid rgba(255,92,122,0.3); color:#ffb3c0; }
+  a.admin-link { color: var(--accent); font-size: 12.5px; display:block; text-align:center; margin-top:18px; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>Statistiques Zephyx</h1>
+    <label>Mot de passe admin</label>
+    <input type="password" id="secret" placeholder="••••••••" />
+    <button id="loadBtn">Voir les stats</button>
+    <div id="result"></div>
+
+    <div class="stats" id="stats">
+      <div class="stat-row"><span>Messages envoyés aujourd'hui</span><span class="stat-value" id="msgToday">—</span></div>
+      <div class="stat-row"><span>Abonnés illimités actifs</span><span class="stat-value" id="activeSubs">—</span></div>
+    </div>
+    <a class="admin-link" href="admin.html">→ Débloquer un compte</a>
+  </div>
+
+  <script>
+    document.getElementById("loadBtn").addEventListener("click", async () => {
+      const secret = document.getElementById("secret").value;
+      const resultEl = document.getElementById("result");
+      const statsEl = document.getElementById("stats");
+      const btn = document.getElementById("loadBtn");
+      resultEl.innerHTML = "";
+      statsEl.style.display = "none";
+
+      if (!secret) {
+        resultEl.innerHTML = '<div class="result err">Entre le mot de passe admin.</div>';
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "Chargement...";
+
+      try {
+        const res = await fetch("/api/admin-stats", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ secret }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Erreur inconnue.");
+
+        document.getElementById("msgToday").textContent = data.messagesToday;
+        document.getElementById("msgToday").className =
+          "stat-value" + (data.messagesToday >= data.siteWarningThreshold ? " warn" : "");
+        document.getElementById("activeSubs").textContent = data.activeSubscribers;
+        statsEl.style.display = "block";
+      } catch (err) {
+        resultEl.innerHTML = `<div class="result err">❌ ${err.message}</div>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Voir les stats";
+      }
+    });
+  </script>
+</body>
+</html>

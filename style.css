@@ -18,6 +18,18 @@
   --font-mono: 'JetBrains Mono', monospace;
 }
 
+body.light {
+  --bg: #f7f7fb;
+  --bg-elevated: #ffffff;
+  --sidebar: #eef0f6;
+  --border: #e1e2ec;
+  --text: #17161f;
+  --text-dim: #55536a;
+  --text-faint: #8b899e;
+  --bubble-ai: #ffffff;
+  --bubble-user: #ece9ff;
+}
+
 * { box-sizing: border-box; }
 html, body {
   margin: 0; padding: 0; height: 100%;
@@ -109,6 +121,23 @@ button { font-family: inherit; }
 .chat-item .del:hover { color: var(--danger); }
 
 .sidebar-bottom { padding-top: 10px; border-top: 1px solid var(--border); margin-top: 6px; }
+
+.auth-area { margin-bottom: 6px; }
+.auth-user {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 8px; border-radius: 10px;
+}
+.auth-avatar { width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0; }
+.auth-name {
+  flex: 1; font-size: 12.5px; color: var(--text-dim);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.auth-signout {
+  background: transparent; border: none; color: var(--text-faint);
+  cursor: pointer; font-size: 14px; padding: 4px;
+}
+.auth-signout:hover { color: var(--danger); }
+.unlimited-badge { font-size: 13px; flex-shrink: 0; }
 .settings-btn {
   width: 100%;
   display: flex; align-items: center; gap: 9px;
@@ -117,6 +146,41 @@ button { font-family: inherit; }
 }
 .settings-btn:hover { background: var(--bg-elevated); color: var(--text); }
 .gear { font-size: 15px; }
+
+.legal-link {
+  display: block; text-align: center; font-size: 11px; color: var(--text-faint);
+  text-decoration: none; margin-top: 8px; padding: 4px;
+}
+.legal-link:hover { color: var(--text-dim); }
+
+.upgrade-btn {
+  width: 100%;
+  display: flex; align-items: center; gap: 9px;
+  background: linear-gradient(135deg, rgba(124,92,255,0.15), rgba(34,211,238,0.15));
+  border: 1px solid var(--accent-1); color: var(--text);
+  padding: 10px; border-radius: 10px; font-size: 13.5px; cursor: pointer;
+  margin-bottom: 6px; font-weight: 500;
+}
+.upgrade-btn:hover { background: linear-gradient(135deg, rgba(124,92,255,0.25), rgba(34,211,238,0.25)); }
+
+.plan-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.plan-card {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 12px;
+  padding: 16px; text-align: center; position: relative;
+}
+.plan-name { font-size: 12.5px; color: var(--text-dim); margin-bottom: 6px; }
+.plan-price { font-family: var(--font-display); font-size: 22px; font-weight: 700; }
+.plan-price span { font-size: 12px; color: var(--text-faint); font-weight: 400; }
+.plan-badge {
+  margin-top: 8px; display: inline-block; background: var(--accent-grad);
+  color: white; font-size: 10.5px; padding: 3px 8px; border-radius: 999px;
+}
+.cashplus-number {
+  margin-top: 16px; text-align: center; font-family: var(--font-mono);
+  font-size: 18px; font-weight: 600; background: var(--bg);
+  border: 1px dashed var(--border); border-radius: 10px; padding: 12px;
+  letter-spacing: 0.5px;
+}
 
 /* ---------------- MAIN ---------------- */
 .main {
@@ -279,6 +343,7 @@ button { font-family: inherit; }
   flex-shrink: 0; transition: opacity 0.15s;
 }
 .send-btn:disabled { opacity: 0.35; cursor: default; }
+.send-btn.stop-mode { background: var(--danger); }
 
 .icon-round-btn {
   width: 34px; height: 34px; border-radius: 10px; border: none;
@@ -288,6 +353,14 @@ button { font-family: inherit; }
 }
 .icon-round-btn:hover { background: var(--bg); color: var(--text); }
 .icon-round-btn.active { background: var(--accent-grad); color: white; }
+.icon-round-btn.listening {
+  background: var(--danger); color: white;
+  animation: mic-pulse 1.2s infinite ease-in-out;
+}
+@keyframes mic-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(255,92,122,0.5); }
+  50% { box-shadow: 0 0 0 8px rgba(255,92,122,0); }
+}
 
 .attachment-preview {
   max-width: 720px; margin: 0 auto 8px auto;
@@ -323,6 +396,28 @@ button { font-family: inherit; }
   font-size: 11.5px; padding: 5px 9px; border-radius: 8px; cursor: pointer;
 }
 .msg-action-btn:hover { border-color: var(--accent-1); color: var(--text); }
+
+.msg-icon-actions {
+  display: flex; gap: 2px; margin-top: 10px;
+}
+.icon-msg-btn {
+  width: 28px; height: 28px; border-radius: 8px; border: none;
+  background: transparent; color: var(--text-faint); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: background 0.15s, color 0.15s;
+}
+.icon-msg-btn:hover { background: var(--bg); color: var(--text); }
+.icon-msg-btn.rated { color: var(--accent-2); }
+
+.edit-textarea {
+  width: 100%; background: rgba(255,255,255,0.06); border: 1px solid var(--border);
+  color: var(--text); border-radius: 10px; padding: 10px 12px; font-family: var(--font-body);
+  font-size: 14.5px; line-height: 1.55; resize: none; outline: none; min-height: 60px;
+}
+.edit-textarea:focus { border-color: var(--accent-1); }
+.edit-actions { display: flex; gap: 8px; margin-top: 8px; justify-content: flex-end; }
+.msg-action-btn.primary-action { background: var(--accent-grad); border: none; color: white; }
+.more-menu { position: fixed; }
 
 .disclaimer {
   text-align: center; color: var(--text-faint); font-size: 11px;
@@ -426,3 +521,43 @@ button { font-family: inherit; }
 /* scrollbars */
 .chat-scroll::-webkit-scrollbar, .chat-list::-webkit-scrollbar, .modal-body::-webkit-scrollbar { width: 8px; }
 .chat-scroll::-webkit-scrollbar-thumb, .chat-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 8px; }
+
+/* ---------------- RECHERCHE DISCUSSIONS ---------------- */
+.search-wrap { padding: 0 2px 10px 2px; }
+.search-input {
+  width: 100%; background: var(--bg-elevated); border: 1px solid var(--border);
+  color: var(--text); padding: 8px 11px; border-radius: 10px; font-size: 13px;
+  outline: none;
+}
+.search-input:focus { border-color: var(--accent-1); }
+.search-input::placeholder { color: var(--text-faint); }
+
+/* ---------------- ACTIONS SUR CHAQUE DISCUSSION (pin/renommer) ---------------- */
+.chat-item { position: relative; }
+.chat-item-actions { display: flex; gap: 2px; opacity: 0; flex-shrink: 0; }
+.chat-item:hover .chat-item-actions { opacity: 1; }
+.chat-item-icon {
+  background: transparent; border: none; color: var(--text-faint);
+  cursor: pointer; font-size: 11px; padding: 3px 4px; border-radius: 6px;
+}
+.chat-item-icon:hover { background: var(--bg); color: var(--text); }
+.chat-item.pinned .title::before { content: "📌 "; }
+
+/* ---------------- COMPTEUR DE QUOTA ---------------- */
+.quota-pill {
+  font-size: 12px; color: var(--text-faint); border: 1px solid var(--border);
+  padding: 6px 11px; border-radius: 999px; white-space: nowrap;
+}
+.quota-pill.low { color: var(--danger); border-color: rgba(255,92,122,0.4); }
+
+.quota-warning {
+  max-width: 720px; margin: 10px auto 0 auto; padding: 10px 14px;
+  background: rgba(255,196,0,0.08); border: 1px solid rgba(255,196,0,0.3);
+  color: #ffd666; border-radius: 10px; font-size: 12.5px;
+  display: flex; align-items: center; gap: 10px;
+}
+.quota-warning .dismiss { margin-left: auto; cursor: pointer; opacity: 0.7; }
+.quota-warning .dismiss:hover { opacity: 1; }
+
+/* ---------------- REFERENCE PAIEMENT / PARRAINAGE ---------------- */
+.ref-copy-row { display: flex; gap: 8px; align-items: center; margin-top: 6px; }

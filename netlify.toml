@@ -2,6 +2,26 @@
   path = "/api/chat"
   function = "chat"
 
+[[edge_functions]]
+  path = "/api/sync"
+  function = "sync"
+
+[[edge_functions]]
+  path = "/api/admin-unlock"
+  function = "admin-unlock"
+
+[[edge_functions]]
+  path = "/api/quota"
+  function = "quota"
+
+[[edge_functions]]
+  path = "/api/referral"
+  function = "referral"
+
+[[edge_functions]]
+  path = "/api/admin-stats"
+  function = "admin-stats"
+
 [[headers]]
   for = "/*"
   [headers.values]

@@ -17,6 +17,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/atom-one-dark.min.css" />
 <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -37,12 +38,21 @@
       <span class="plus">+</span> Nouvelle discussion
     </button>
 
+    <div class="search-wrap">
+      <input type="text" id="chatSearch" class="search-input" placeholder="Rechercher une discussion..." />
+    </div>
+
     <div class="chat-list" id="chatList"></div>
 
     <div class="sidebar-bottom">
+      <div id="authArea" class="auth-area"></div>
+      <button class="upgrade-btn" id="upgradeBtn">
+        <span>⚡</span> Passer en illimité
+      </button>
       <button class="settings-btn" id="settingsBtn">
         <span class="gear">⚙</span> Réglages
       </button>
+      <a class="legal-link" href="legal.html">Conditions & confidentialité</a>
     </div>
   </aside>
 
@@ -54,11 +64,21 @@
         <span class="chev">▾</span>
       </button>
       <div class="topbar-spacer"></div>
+      <span class="quota-pill" id="quotaPill"></span>
+      <button class="icon-btn" id="exportChatBtn" title="Exporter la discussion">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none"><path d="M12 3v12m0 0l-4-4m4 4l4-4M5 19h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="icon-btn" id="themeToggleBtn" title="Changer de thème">🌙</button>
       <span class="status-pill" id="statusPill">
         <span class="dot online" id="statusDot"></span>
         <span id="statusText">Gratuit, ouvert à tous</span>
       </span>
     </header>
+
+    <div class="quota-warning" id="quotaWarningBanner" style="display:none">
+      ⚠️ Le quota IA gratuit du site approche de sa limite pour aujourd'hui. Les réponses peuvent devenir indisponibles temporairement.
+      <span class="dismiss" id="dismissWarning">✕</span>
+    </div>
 
     <div class="chat-scroll" id="chatScroll">
       <div class="empty-state" id="emptyState">
@@ -85,12 +105,15 @@
         <button class="icon-round-btn" id="imageModeBtn" aria-label="Générer une image" title="Générer une image au lieu de discuter">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none"><rect x="3" y="3" width="18" height="18" rx="3" stroke="currentColor" stroke-width="1.6"/><circle cx="8.5" cy="8.5" r="1.5" fill="currentColor"/><path d="M21 15l-5-5-9 9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
+        <button class="icon-round-btn" id="micBtn" aria-label="Dicter un message" title="Parler au lieu d'écrire">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none"><path d="M12 15a3 3 0 003-3V6a3 3 0 10-6 0v6a3 3 0 003 3z" stroke="currentColor" stroke-width="1.6"/><path d="M19 11a7 7 0 01-14 0M12 18v3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
         <textarea id="input" placeholder="Écris un message..." rows="1"></textarea>
         <button class="send-btn" id="sendBtn" aria-label="Envoyer">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none"><path d="M4 12L20 4L13 20L11 13L4 12Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></svg>
         </button>
       </div>
-      <p class="disclaimer" id="disclaimerText">Zephyx peut se tromper. Vérifie les infos importantes. Limité à 30 messages/jour par visiteur.</p>
+      <p class="disclaimer" id="disclaimerText">Zephyx peut se tromper. Vérifie les infos importantes. Limité à 20 messages/jour par visiteur.</p>
     </div>
   </main>
 </div>
@@ -111,6 +134,20 @@
       </select>
       <p class="hint">Zephyx bascule automatiquement sur le modèle vision dès que tu joins une image.</p>
 
+      <label class="field-label" style="margin-top:18px;">Personnalité</label>
+      <select id="personaSelect" class="text-field">
+        <option value="standard">Standard — équilibré</option>
+        <option value="prof">Professeur — explique pas à pas</option>
+        <option value="creatif">Créatif — brainstorm et idées</option>
+        <option value="codeur">Codeur — technique et concis</option>
+        <option value="coach">Coach — motivant et direct</option>
+      </select>
+
+      <label class="field-label" style="display:flex;align-items:center;gap:8px;margin-top:18px;">
+        <input type="checkbox" id="autoSpeakToggle" style="width:16px;height:16px;" />
+        Lire les réponses à voix haute automatiquement
+      </label>
+
       <hr class="sep" />
       <button class="danger-btn" id="clearDataBtn">Effacer toutes mes discussions</button>
     </div>
@@ -121,7 +158,64 @@
   </div>
 </div>
 
+<!-- MODAL PASSER EN ILLIMITE -->
+<div class="modal-backdrop" id="upgradeModal">
+  <div class="modal">
+    <div class="modal-header">
+      <h2>Passer en illimité</h2>
+      <button class="icon-btn" id="closeUpgradeBtn">✕</button>
+    </div>
+
+    <div class="modal-body">
+      <div id="upgradeAlreadyActive" style="display:none">
+        <p class="hint" style="font-size:14px; color:var(--text);">✅ Ton compte est illimité jusqu'au <strong id="upgradeExpiryDate"></strong>.</p>
+      </div>
+
+      <div id="upgradeOffer">
+        <div class="plan-grid">
+          <div class="plan-card">
+            <div class="plan-name">Mensuel</div>
+            <div class="plan-price">10 DH<span>/mois</span></div>
+          </div>
+          <div class="plan-card">
+            <div class="plan-name">Annuel</div>
+            <div class="plan-price">100 DH<span>/an</span></div>
+            <div class="plan-badge">2 mois offerts</div>
+          </div>
+        </div>
+
+        <p class="hint" style="margin-top:16px;">
+          <strong>1.</strong> Connecte-toi d'abord avec Google (bouton en bas de la sidebar) — c'est ce compte qui sera débloqué.<br/><br/>
+          <strong>2.</strong> Envoie 10 DH (mensuel) ou 100 DH (annuel) via <strong>CashPlus</strong> au numéro ci-dessous, en mettant la référence dans le motif si possible.<br/><br/>
+          <strong>3.</strong> Envoie la preuve de paiement + ta référence par WhatsApp — l'accès illimité est activé sous 24h.
+        </p>
+
+        <div class="cashplus-number" id="cashplusNumber">+212 684 640 790</div>
+
+        <label class="field-label" style="margin-top:14px;">Ta référence de paiement (à indiquer)</label>
+        <div class="ref-copy-row">
+          <div class="cashplus-number" id="paymentRef" style="flex:1; font-size:14px; margin-top:0;">ZEPHYX-...</div>
+          <button class="icon-btn" id="copyRefBtn" title="Copier">📋</button>
+        </div>
+
+        <a class="primary-btn" id="whatsappBtn" href="#" target="_blank" rel="noopener" style="display:block; text-align:center; text-decoration:none; margin-top:14px;">
+          💬 Envoyer la preuve par WhatsApp
+        </a>
+
+        <hr class="sep" />
+        <p class="hint"><strong>🎁 Parrainage :</strong> partage ton lien, toi et ton ami gagnez chacun +10 messages/jour gratuits.</p>
+        <div class="ref-copy-row">
+          <div class="cashplus-number" id="referralLink" style="flex:1; font-size:12px; margin-top:0; word-break:break-all;">Connecte-toi pour obtenir ton lien</div>
+          <button class="icon-btn" id="copyReferralBtn" title="Copier">📋</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/highlight.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
