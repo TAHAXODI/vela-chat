@@ -5,7 +5,7 @@
 // Protégé par le même mot de passe admin, avec anti-bruteforce.
 
 import { getStore } from "@netlify/blobs";
-import { checkBruteforce, registerFailedAttempt, clearAttempts } from "./_bruteforce.js";
+import { checkBruteforce, registerFailedAttempt, clearAttempts } from "./lib/bruteforce.js";
 
 function json(obj, status) {
   return new Response(JSON.stringify(obj), {

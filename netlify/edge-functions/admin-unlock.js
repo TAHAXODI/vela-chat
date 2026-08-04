@@ -6,7 +6,7 @@
 // passe correct, personne ne peut débloquer un compte.
 
 import { getStore } from "@netlify/blobs";
-import { checkBruteforce, registerFailedAttempt, clearAttempts } from "./_bruteforce.js";
+import { checkBruteforce, registerFailedAttempt, clearAttempts } from "./lib/bruteforce.js";
 
 function json(obj, status) {
   return new Response(JSON.stringify(obj), {
