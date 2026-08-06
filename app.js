@@ -26,7 +26,7 @@ let currentChatId = null;
 let isStreaming = false;
 let currentAbortController = null;
 // À remplacer par ton propre Client ID Google (gratuit, voir instructions) :
-const GOOGLE_CLIENT_ID = "REMPLACE_PAR_TON_CLIENT_ID.apps.googleusercontent.com";
+const GOOGLE_CLIENT_ID = "1685497546-js4l2fu547q32u4bln5hlgd3dlcedr0c.apps.googleusercontent.com";
 
 let imageGenMode = false;
 let pendingAttachment = null; // { type: "image", dataUrl, name } | { type: "doc", text, name }
